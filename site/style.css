@@ -36,3 +36,13 @@ details{border-top:1px solid var(--line);padding:6px 0}summary{cursor:pointer;pa
 @media(max-width:700px){.top{display:block}.logo{display:block;padding:10px 0 0}nav a{padding:10px 9px}.rule{grid-template-columns:minmax(0,1fr)}.rule dd{border:0;padding-top:0}.hm{display:none}.c b{font-size:22px}.tv.s{height:420px}}
 td.vn{min-width:230px}td.vn .m{display:block;font-size:13px}
 @media(max-width:700px){td.vn{min-width:190px}}
+.btn,button.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;background:var(--gold);border-color:var(--gold);color:#14120A;font-weight:600;text-decoration:none}
+.dire{display:grid;gap:6px;margin:20px 0 8px}.dire label{color:var(--mut);font-size:14px}.dire div{display:flex;gap:10px}.dire input{flex:1;min-height:50px}.dire button{min-height:50px}
+.ex{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}.ex button{font-size:13.5px;color:var(--mut);min-height:38px;padding:4px 12px;text-align:left}.ex button:hover{color:var(--ink)}
+.xh{display:flex;justify-content:space-between;align-items:flex-end;gap:14px 30px;flex-wrap:wrap}.px{text-align:right}.px b{display:block;font-size:30px;line-height:1.15;font-weight:620;font-variant-numeric:tabular-nums;white-space:nowrap}.px small{color:var(--mut);font-size:13px}.px i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:7px}.px i.on{background:var(--up)}.px i.ko{background:var(--dn)}
+.xb{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0}.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{padding:0 12px;font-size:14px;min-height:40px}.seg button:disabled{opacity:.35;cursor:default}
+.gx{height:560px;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0 18px}#xw{padding:18px}
+#xr .f input{width:130px}#xr .reg{border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:700px){.dire div{flex-direction:column}.px{text-align:left}.dire button{justify-content:center}}
+.gx table{width:auto;font-size:inherit}.gx td,.gx td:first-child{padding:0;border:0;min-width:0;white-space:normal;text-align:left}
+@media(max-width:700px){.ex{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px}.ex button{flex:none;white-space:nowrap}}
