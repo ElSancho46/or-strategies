@@ -23,12 +23,15 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Télécharger les cours et refaire les calculs
         run: python gold.py && cp out/*.json site/data/ && rm -f site/data/bougies.json
+      - name: Reprendre les résultats du grand test des variantes
+        run: |
+          git fetch -q --depth 1 origin donnees && mkdir -p site/data/var && git archive FETCH_HEAD | tar -x -C site/data/var || echo "Pas encore de variantes"
       - name: Garder le robot actif (une sauvegarde par semaine)
         if: github.event.schedule == '23 0 * * 6'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data
+          git add site/data ':!site/data/var'
           git diff --cached --quiet || (git commit -m "Sauvegarde hebdomadaire des données" && git push)
       - name: Publier le site (branche gh-pages)
         env:

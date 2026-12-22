@@ -3,7 +3,7 @@
 Usage : python3 gold.py [dossier_cache]   -> dossier out/
 Journalier : signal a la cloture J, ordre execute a l'ouverture J+1. Frais 0,05 % par ordre.
 Intraday : signal a la fin de la bougie, position prise a cette cloture. Frais 0,01 % par ordre."""
-import json,subprocess,sys,os,datetime as dt,concurrent.futures as cf,warnings
+import io,json,subprocess,sys,os,datetime as dt,concurrent.futures as cf,warnings
 import numpy as np,pandas as pd
 warnings.filterwarnings('ignore')
 COST=.0005;ICOST=.0001;TICK={'GLD':'GLD','GC':'GC=F','SLV':'SLV','GDX':'GDX','UGL':'UGL','SPY':'SPY','BTC':'BTC-USD','IEF':'IEF','TLT':'TLT','TIP':'TIP','DXY':'DX-Y.NYB','TNX':'%5ETNX','VIX':'%5EVIX','PPLT':'PPLT','CPER':'CPER','IRX':'%5EIRX','SI':'SI=F'}
@@ -610,6 +610,10 @@ def main(cache=None):
         i+=1
     w_('baisses',sorted(ev_,key=lambda e:e['depth'])[:8])
     lh=gc.groupby(gc.index.to_period('M')).last();w_('historique',[dict(date=str(i.end_time.date()),p=round(float(z),1)) for i,z in lh.items()])
+    # prix mensuel depuis 1833 (domaine public, datasets/gold-prices) ; facultatif
+    try:
+        q=pd.read_csv(io.StringIO(subprocess.run(['curl','-sSfL','-m','30','https://raw.githubusercontent.com/datasets/gold-prices/main/data/monthly-processed.csv'],capture_output=True,text=True,check=True).stdout));assert len(q)>2000;w_('siecles',[dict(date=str(a)[:10],p=float(b)) for a,b in zip(q.Date,q.Price)])
+    except Exception as e:print('serie longue absente',e)
     # controles
     assert len(rows)>80 and abs(P0/gc.iloc[-1]-1)<.15 and (pd.Timestamp.now()-d.index[-1]).days<8,'controle de coherence'
     print('OK',len(rows),'journalieres',len(IT),'intraday, or =',P0,day,'cloture',d.index[-1].date());return rows,IT

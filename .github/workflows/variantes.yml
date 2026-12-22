@@ -1,0 +1,42 @@
+name: Grand test des variantes
+on:
+  schedule:
+    - cron: '41 1 * * 3,6'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: variantes
+jobs:
+  calcul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache_var
+          key: historique-${{ github.run_id }}
+          restore-keys: historique-
+      - run: python variantes.py cache_var
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            cache_var
+            !cache_var/bars.pkl
+          key: historique-${{ github.run_id }}
+      - name: Enregistrer les résultats (branche donnees)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd out/var
+          git init -qb donnees
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Résultats des variantes"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" donnees
