@@ -5,6 +5,9 @@ on:
     - cron: '23 0 * * 6'
   push:
     branches: [main]
+  workflow_run:
+    workflows: ['Grand test des variantes']
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: write
