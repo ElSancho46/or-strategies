@@ -7,14 +7,14 @@ import sys,os,io,json,gzip,shutil,time,zipfile,subprocess,datetime as dt,concurr
 import numpy as np,pandas as pd
 import gold as g0,variantes as va
 O_='https://codeload.github.com/bunqii/OANDA_%s/zip/HEAD'
-FX=lambda p,**k:dict(dict(arch=f'{p}_{p}',yahoo=p+'=X',jyahoo=None,frais=(5e-5,3e-4),pas=1e-4,debut='2005-01-01',debutj='2005-01-01',split='2019-01-01',genre='fx'),**k)
-A={'eurusd':FX('EURUSD'),'gbpusd':FX('GBPUSD'),'usdjpy':FX('USDJPY',pas=1e-2),'usdchf':FX('USDCHF'),'usdcad':FX('USDCAD'),'nzdusd':FX('NZDUSD'),
-'audnzd':FX('AUDNZD',frais=(8e-5,4e-4)),'audchf':FX('AUDCHF',frais=(8e-5,4e-4)),
+FX=lambda p,**k:dict(dict(arch=f'{p}_{p}',yahoo=p+'=X',jyahoo=None,frais=(5e-5,3e-4),pas=1e-4,debut='2005-01-01',debutj='2005-01-01',split='2019-01-01',genre='fx',ep=(('2009-01-01',2.5),('2014-01-01',1.5))),**k)
+A={'eurusd':FX('EURUSD'),'gbpusd':FX('GBPUSD'),'usdjpy':FX('USDJPY',pas=1e-2),'usdchf':FX('USDCHF'),'usdcad':FX('USDCAD'),'nzdusd':FX('NZDUSD',ep=(('2009-01-01',3),('2014-01-01',2))),
+'audnzd':FX('AUDNZD',frais=(8e-5,4e-4),ep=(('2010-01-01',5),('2014-01-01',3),('2018-01-01',1.5))),'audchf':FX('AUDCHF',frais=(8e-5,4e-4),ep=(('2010-01-01',5),('2014-01-01',3),('2018-01-01',1.5))),
 'usdx':FX('USDX',arch=None,yahoo='DX-Y.NYB',jyahoo='DX-Y.NYB',pas=1e-2,frais=(1e-4,3e-4),debutj='1990-01-01'),
-'nas100':FX('NAS100',arch='NAS100USD_US-Nas-100',yahoo='NQ=F',jyahoo='%5ENDX',pas=10,frais=(1e-4,3e-4),debutj='1990-01-01',genre='indice'),
-'sp500':FX('SP500',arch='SPX500USD_US-SPX-500',yahoo='ES=F',jyahoo='%5EGSPC',pas=1,frais=(1e-4,3e-4),debutj='1990-01-01',genre='indice'),
-'btcusd':FX('BTCUSD',arch=None,yahoo=None,bin='BTCUSDT',pas=100,frais=(5e-4,5e-4),debut='2013-03-01',debutj='2012-06-01',genre='crypto'),
-'ethusd':FX('ETHUSD',arch=None,yahoo=None,bin='ETHUSDT',pas=5,frais=(5e-4,5e-4),debut='2017-08-18',debutj='2017-08-18',split='2022-01-01',genre='crypto')}
+'nas100':FX('NAS100',arch='NAS100USD_US-Nas-100',yahoo='NQ=F',jyahoo='%5ENDX',pas=10,frais=(1e-4,3e-4),debutj='1990-01-01',genre='indice',ep=(('2009-01-01',3),('2014-01-01',2))),
+'sp500':FX('SP500',arch='SPX500USD_US-SPX-500',yahoo='ES=F',jyahoo='%5EGSPC',pas=1,frais=(1e-4,3e-4),debutj='1990-01-01',genre='indice',ep=(('2009-01-01',3),('2014-01-01',2))),
+'btcusd':FX('BTCUSD',arch=None,yahoo=None,bin='BTCUSDT',pas=100,frais=(5e-4,5e-4),debut='2013-03-01',debutj='2012-06-01',genre='crypto',ep=(('2018-01-01',5),('2021-01-01',2))),
+'ethusd':FX('ETHUSD',arch=None,yahoo=None,bin='ETHUSDT',pas=5,frais=(5e-4,5e-4),debut='2017-08-18',debutj='2017-08-18',split='2022-01-01',genre='crypto',ep=(('2021-01-01',2),))}
 # dollar index : formule officielle d'ICE
 USDX=(50.14348112,{'EURUSD':-.576,'USDJPY':.136,'GBPUSD':-.119,'USDCAD':.091,'USDSEK':.042,'USDCHF':.036})
 OHLC=['open','high','low','close']
@@ -96,7 +96,7 @@ _d=None
 def ini(d,c):
     global _d,_c;_d=d;_c=c
 def ouvrier(k):
-    d,c=_d,_c;o=g0.R[k];z=pd.Series(0.,index=d.index);s0=g0.START(d);pp=365 if c['genre']=='crypto' else 252;co=c['frais'][1]
+    d,c=_d,_c;o=g0.R[k];z=pd.Series(0.,index=d.index);s0=g0.START(d);pp=365 if c['genre']=='crypto' else 252;co=pd.Series(c['frais'][1]*va.epoque(d.index),index=d.index)
     def go(f=1,cost=co):
         n,p,t=g0.sim(d,o['fn'](d,f,None),z,cost);return n[s0:],p[s0:],t[s0:]
     st=lambda n:g0.st(n,z[n.index],pp);n,p,t=go();hn=g0.sim(d,g0.one(d),z,co)[0][s0:];h=len(n)//2
@@ -139,8 +139,8 @@ def jour(k,c,O,S):
     H1=un(O['H1'][c['debut']:]);IL,IC=va.longs(un(O['M5']),H1,None);it=[];n5,n1=un(O['M5'].tail(3000)),H1.tail(3000)
     for r in IL:it.append(dict(id=r['id'],name=g0.IR[r['id']]['name'],fam=g0.I,kind='intraday',tf=r['tf'],net=r['net'],nb=r['nb'],now=float(g0.IR[r['id']]['fn'](n5 if r['tf']=='M5' else n1).iloc[-1])))
     w('intraday',it);json.dump(IL,open(S+'/intralong.json','w'),separators=(',',':'));json.dump(IC,open(S+'/courbeslong.json','w'),separators=(',',':'))
-    a=d;cl=a.close;P0=float(O['M5'].close.iloc[-1]);ref=lambda n:cl[:cl.index[-1]-pd.Timedelta(days=n)].iloc[-1];at=float(g0.atr(a,14).iloc[-1]);q=(1+g0.sim(d,g0.one(d),pd.Series(0.,index=d.index),c['frais'][1])[0][s0:]).cumprod();ms=q.groupby(q.index.to_period('M')).first()
-    w('or',[dict(price=P0,at=un(O['M5'].tail(1)).index[-1].strftime('%Y-%m-%dT%H:%MZ'),computed=now.strftime('%Y-%m-%dT%H:%MZ'),lastday=str(d.index[-1].date()),start=str(s0.date()),d1=P0/cl.iloc[-1]-1,m1=P0/ref(30)-1,y1=P0/ref(365)-1,high=float(a.high.max()),highdate=str(a.high.idxmax().date()),fromhigh=P0/float(a.high.max())-1,atr=at,atrpct=at/P0,mm200=float(cl.rolling(200).mean().iloc[-1]),rsi=float(g0.rsi(cl,14).iloc[-1]),h20=float(a.high.tail(20).max()),l20=float(a.low.tail(20).min()),h52=float(a.high[a.index[-1]-pd.Timedelta(days=365):].max()),l52=float(a.low[a.index[-1]-pd.Timedelta(days=365):].min()),dcaput=100*len(ms),dcaval=float((100/ms).sum()*q.iloc[-1]),dcaone=float(100*len(ms)*q.iloc[-1]),split=c['split'],frais=list(c['frais']),debut5=str(O['M5'].index[0].date()),**annexe(k))])
+    a=d;cl=a.close;P0=float(O['M5'].close.iloc[-1]);ref=lambda n:cl[:cl.index[-1]-pd.Timedelta(days=n)].iloc[-1];at=float(g0.atr(a,14).iloc[-1]);q=(1+g0.sim(d,g0.one(d),pd.Series(0.,index=d.index),c['frais'][1]*va.epoque(d.index))[0][s0:]).cumprod();ms=q.groupby(q.index.to_period('M')).first()
+    w('or',[dict(price=P0,at=un(O['M5'].tail(1)).index[-1].strftime('%Y-%m-%dT%H:%MZ'),computed=now.strftime('%Y-%m-%dT%H:%MZ'),lastday=str(d.index[-1].date()),start=str(s0.date()),d1=P0/cl.iloc[-1]-1,m1=P0/ref(30)-1,y1=P0/ref(365)-1,high=float(a.high.max()),highdate=str(a.high.idxmax().date()),fromhigh=P0/float(a.high.max())-1,atr=at,atrpct=at/P0,mm200=float(cl.rolling(200).mean().iloc[-1]),rsi=float(g0.rsi(cl,14).iloc[-1]),h20=float(a.high.tail(20).max()),l20=float(a.low.tail(20).min()),h52=float(a.high[a.index[-1]-pd.Timedelta(days=365):].max()),l52=float(a.low[a.index[-1]-pd.Timedelta(days=365):].min()),dcaput=100*len(ms),dcaval=float((100/ms).sum()*q.iloc[-1]),dcaone=float(100*len(ms)*q.iloc[-1]),split=c['split'],frais=list(c['frais']),debut5=str(O['M5'].index[0].date()),epoques=[list(x) for x in c['ep']],**annexe(k))])
     r=cl.pct_change();mo=cl.groupby(cl.index.to_period('M')).last().pct_change().dropna()[:-1];J=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche']
     w('mois',[dict(label=g0.FR[i-1],avg=float(x.mean()),up=float((x>0).mean()),n=len(x)) for i,x in mo.groupby(mo.index.month)]);r=r.dropna();w('jours',[dict(label=J[i],avg=float(x.mean()),up=float((x>0).mean()),n=len(x)) for i,x in r.groupby(r.index.dayofweek) if len(x)>50])
     h=H1.tail(24*365*3);ph=h.index.tz_localize('UTC').tz_convert('Europe/Paris').hour;am=(h.high-h.low)/h.close;w('heures',[dict(label=f'{i} h',range=float(am[ph==i].mean())) for i in range(24) if (ph==i).sum()>50])
@@ -156,7 +156,7 @@ def jour(k,c,O,S):
     assert len(rows)>60 and (pd.Timestamp.now()-d.index[-1]).days<8,'controle de coherence';print(k,'OK',len(rows),'journalieres depuis',s0.date(),'derniere seance',d.index[-1].date(),'cours',P0,flush=True)
 def regle(c):
     """adapte le moteur du grand test a l'actif"""
-    va.COST,va.COST_NY=c['frais'];va.START=c['debut'];va.START_D=c['debutj'];va.SPLIT=c['split'];va.PPY=365. if c['genre']=='crypto' else 252.;va.TF=[t for t in va.TF if t[0]!='DL']
+    va.COST,va.COST_NY=c['frais'];va.EPOQUES=c['ep'];va.START=c['debut'];va.START_D=c['debutj'];va.SPLIT=c['split'];va.PPY=365. if c['genre']=='crypto' else 252.;va.TF=[t for t in va.TF if t[0]!='DL']
     f=va.FAM['rond'];f['grille']=[(round(x[0]*c['pas'],6),)+tuple(x[1:]) for x in f['grille']];f['noms']=['Pas','Durée','Mode']
     if c['genre']!='crypto':
         for q in('volpic','obv'):va.FAM.pop(q)
@@ -165,11 +165,13 @@ def regle(c):
 def main(k,cache='cache_var',mode='jour'):
     c=A[k];os.makedirs(cache,exist_ok=True);S=f'out/a/{k}';shutil.rmtree(S,ignore_errors=True);os.makedirs(S);t0=time.time();tf=va.TF;p=f'{cache}/{k}.pkl'
     m5,D=donnees(k,c,cache,mode=='tout' or not os.path.exists(p) or time.time()-os.path.getmtime(p)>9*864e2);O=bougies(m5,D,c);print(k,{n:(len(v),str(v.index[0])[:10],str(v.index[-1])) for n,v in O.items()},round(time.time()-t0),flush=True)
+    if k=='usdx':   # indice recalcule ici : son historique horaire evite au navigateur de redemander cinq devises
+        h=m5[OHLC][m5.index[-1]-pd.Timedelta('400D'):].resample('1h').agg(dict(open='first',high='max',low='min',close='last')).dropna();h=h[1:-1];json.dump([[int(t.value//10**6) if h.index.unit=='ns' else int(t.timestamp()*1000)]+[round(float(x),3) for x in r] for t,r in zip(h.index,h.values)],open(S+'/h1.json','w'),separators=(',',':'))
     regle(c);jour(k,c,O,S);print('journalier',round(time.time()-t0),flush=True)
     if mode=='tout':
-        b=f'{cache}/bars.pkl';pd.to_pickle(O,b);va.grand(O,b,S,t0);os.makedirs(S+'/v')
+        b=f'{cache}/bars.pkl';V=S+'/v';os.makedirs(V);pd.to_pickle(O,b);va.grand(O,b,V,t0);os.replace(V+'/index.json',S+'/index.json')   # dossier a part : heures et mois existent aussi en journalier
         for f in list(va.FAM):
-            with open(f'{S}/{f}.json','rb') as i,gzip.GzipFile(f'{S}/v/{f}.json.gz','wb',9,mtime=0) as o:shutil.copyfileobj(i,o)
-            os.remove(f'{S}/{f}.json')
+            with open(f'{V}/{f}.json','rb') as i,gzip.GzipFile(f'{V}/{f}.json.gz','wb',9,mtime=0) as o:shutil.copyfileobj(i,o)
+            os.remove(f'{V}/{f}.json')
     print('fini',round(time.time()-t0),flush=True)
 if __name__=='__main__':main(*sys.argv[1:])
