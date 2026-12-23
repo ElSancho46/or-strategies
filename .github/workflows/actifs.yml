@@ -1,7 +1,7 @@
 name: Tests des autres actifs
 on:
   schedule:
-    # plusieurs creneaux : GitHub en saute parfois ; le grand test passe le week-end
+    # plusieurs creneaux : GitHub en saute parfois ; le grand test passe un week-end sur deux
     - cron: '27 1,5,9,13,17,22 * * *'
   workflow_dispatch:
     inputs:
@@ -38,7 +38,7 @@ jobs:
               except Exception:return 1e9
           m,l=os.environ['MODE'],[x for x in os.environ['LISTE'].split(',') if x in T] or T;go=1
           if os.environ['GITHUB_EVENT_NAME']=='schedule':
-              g={a:age(a,'index.json','calcul') for a in T};v=[a for a in T if g[a]>(72 if time.gmtime().tm_wday>=5 else 216)]
+              g={a:age(a,'index.json','calcul') for a in T};v=[a for a in T if g[a]>(300 if time.gmtime().tm_wday>=5 else 400)]
               if v:m,l=('tout',v)
               else:m,l=('jour',[a for a in T if age(a,'or.json','computed')>3])
               go=int(bool(l))

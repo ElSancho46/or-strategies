@@ -9,6 +9,7 @@ warnings.filterwarnings('ignore')
 from numba import njit
 import gold as g0
 COST=1e-4;COST_NY=5e-4;START='2008-01-01';START_D='2001-09-01';SPLIT='2019-01-01';START_L='1992-07-01';PPY=252.
+EPOQUES=()   # (avant telle date, frais multiplies par) : l'ecart achat-vente etait plus large autrefois
 ARCH=['2004-2009','2010-2014','2015-2019','2020-2025']
 # ================= donnees
 def archive(y):
@@ -322,13 +323,17 @@ def bilan_(r,yr,ny,k0,ppy):
     return def_(m,q,n),def_(m1,q1,k0),def_(m2,q2,n-k0),e,dd,Y-1
 def bilan(r,yr,ny,k0):return bilan_(r,yr,ny,k0,PPY)
 # ================= familles : (cle, nom, pages liees, reglages, texte) ; signal(B,*reglages) -> -1/0/1
-def frais(mn,k):
-    f=mn+k;return np.where((f>=1425)|(f<=90),COST_NY,COST)
+def epoque(ix):
+    m=np.ones(len(ix))
+    for d,x in EPOQUES[::-1]:m[ix<pd.Timestamp(d)]=x
+    return m
+def frais(mn,k,ix):
+    f=mn+k;return np.where((f>=1425)|(f<=90),COST_NY,COST)*epoque(ix)
 class Bk:
     def __init__(s,d,k):
         s.o,s.h,s.l,s.c,s.v=[d[x].values.astype(np.float64) for x in('open','high','low','close','volume')];s.k=k;s.ix=d.index;pc=np.r_[s.c[0],s.c[:-1]];s.tr=np.maximum(s.h-s.l,np.maximum(abs(s.h-pc),abs(s.l-pc)));s.a=rma(s.tr,14);s.C={}
         dy=d.index.normalize();s.day=np.unique(dy,return_inverse=True)[1].astype(np.int64);s.mn=(d.index.hour*60+d.index.minute).values.astype(np.int64);s.dates=np.unique(dy)
-        s.trend=sg(s.c,sma(s.c,200));s.cost=frais(s.mn,k)
+        s.trend=sg(s.c,sma(s.c,200));s.cost=frais(s.mn,k,d.index)
     def m(s,f,*a):
         k=(f.__name__,)+tuple(id(x) if isinstance(x,np.ndarray) else x for x in a)
         if k not in s.C:
@@ -549,7 +554,7 @@ def longs(B5,H1,now):
     O=[];C=[]
     for k,o in g0.IR.items():
         d=(B5 if o['tf']=='M5' else H1);s=o['fn'](d).values.astype(np.int8);c=d.close.values;day=np.unique(d.index.normalize(),return_inverse=True)[1].astype(np.int64);nd=int(day[-1])+1;a=np.ones(len(c));z=np.zeros(len(c),np.int8)
-        rn,rb,nt,w,gw,gl,ex=simule(d.open.values,d.high.values,d.low.values,c,a,s,0,0,z,0.,0.,frais(np.asarray((lambda t:t.hour*60+t.minute)(g0.ny(d)+pd.Timedelta(hours=7))),5 if o['tf']=='M5' else 60),day,nd,0);dt=pd.DatetimeIndex(np.unique(d.index.normalize()));yr=(dt.year-dt.year[0]).values.astype(np.int64);k0=int(np.searchsorted(dt.values,np.datetime64(SPLIT)));q=bilan(rn,yr,int(yr[-1])+1,k0);b=bilan(rb,yr,int(yr[-1])+1,k0);h=np.where(True,pd.Series(c,index=day).groupby(level=0).last().values,0);hr=np.r_[h[0]/c[0]-1,h[1:]/h[:-1]-1];hq=bilan(hr,yr,int(yr[-1])+1,k0)
+        rn,rb,nt,w,gw,gl,ex=simule(d.open.values,d.high.values,d.low.values,c,a,s,0,0,z,0.,0.,frais(np.asarray((lambda t:t.hour*60+t.minute)(g0.ny(d)+pd.Timedelta(hours=7))),5 if o['tf']=='M5' else 60,d.index),day,nd,0);dt=pd.DatetimeIndex(np.unique(d.index.normalize()));yr=(dt.year-dt.year[0]).values.astype(np.int64);k0=int(np.searchsorted(dt.values,np.datetime64(SPLIT)));q=bilan(rn,yr,int(yr[-1])+1,k0);b=bilan(rb,yr,int(yr[-1])+1,k0);h=np.where(True,pd.Series(c,index=day).groupby(level=0).last().values,0);hr=np.r_[h[0]/c[0]-1,h[1:]/h[:-1]-1];hq=bilan(hr,yr,int(yr[-1])+1,k0)
         O.append(dict(id=k,tf=o['tf'],start=str(dt[0].date()),end=str(dt[-1].date()),net=r_(q[3]-1,4),gross=r_(b[3]-1,4),gold=r_(hq[3]-1,4),sharpe=r_(q[0],3),sh1=r_(q[1],3),sh2=r_(q[2],3),shg=r_(b[0],3),goldsh=r_(hq[0],3),maxdd=r_(q[4],4),nb=int(nt),win=r_(w/max(nt,1),4),avgw=r_(gw/max(w,1),5),avgl=r_(-gl/max(nt-w,1),5),pf=r_(gw/gl,3),y0=int(dt.year[0]),years=[r_(x,4) for x in q[5]],gyears=[r_(x,4) for x in hq[5]]))
         e=pd.DataFrame(dict(s=1e4*np.cumprod(1+rn),g=1e4*np.cumprod(1+hr)),index=dt).resample('ME').last();C+=[dict(id=k,date=str(i.date()),s=round(x.s,1),g=round(x.g)) for i,x in e.iterrows()]
     return O,C
