@@ -15,3 +15,5 @@ Essai local : `pip install -r requirements.txt && python gold.py && cp out/*.jso
 À but éducatif, pas un conseil en investissement.
 
 Données : Yahoo Finance, archives publiques OANDA, Binance, et « Bitcoin Historical Data » de Zielak (CC BY-SA 4.0). Direct : OKX, Deriv, Kraken, Binance.
+
+L'horloge (`.github/workflows/horloge.yml`) lance toutes ces mises à jour à l'heure et se relance toute seule, car les horaires programmés de GitHub sautent souvent.

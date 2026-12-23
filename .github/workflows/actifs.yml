@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: jour (tests journaliers) ou tout (avec le grand test des variantes)
+        description: jour (tests journaliers), tout (avec le grand test des variantes) ou auto (selon l'age des resultats)
         default: jour
       actifs:
         description: liste separee par des virgules, vide = tous
@@ -37,7 +37,7 @@ jobs:
                   v=(d['rows'][0] if 'rows' in d else d)[c][:16];return (time.time()-calendar.timegm(time.strptime(v,'%Y-%m-%dT%H:%M')))/3600
               except Exception:return 1e9
           m,l=os.environ['MODE'],[x for x in os.environ['LISTE'].split(',') if x in T] or T;go=1
-          if os.environ['GITHUB_EVENT_NAME']=='schedule':
+          if os.environ['GITHUB_EVENT_NAME']=='schedule' or m=='auto':
               g={a:age(a,'index.json','calcul') for a in T};v=[a for a in T if g[a]>(300 if time.gmtime().tm_wday>=5 else 400)]
               if v:m,l=('tout',v)
               else:m,l=('jour',[a for a in T if age(a,'or.json','computed')>3])
