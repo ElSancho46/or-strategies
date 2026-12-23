@@ -26,17 +26,25 @@ def oanda(n):
     z=zipfile.ZipFile(io.BytesIO(tele(O_%n)));L=[pd.read_parquet(io.BytesIO(z.read(i))) for i in sorted(z.namelist()) if '/1/' in i and i.endswith('.parquet')]
     d=pd.concat(L);d.index=pd.to_datetime(d.time,unit='s').astype('datetime64[ns]');d=d.drop(columns='time').astype(float).sort_index();return d[~d.index.duplicated()]
 def agrege(d,r='5min'):return d.resample(r).agg(va.AG).dropna()
+def dollar1():
+    """dollar index a la minute : ouvertures et clotures recomposees, meches estimees a un tiers de la somme de celles des devises (comme dans le direct)"""
+    with cf.ThreadPoolExecutor(3) as e:L=dict(zip(USDX[1],e.map(lambda n:oanda(f'{n}_{n}')['2004-12-31':],USDX[1])))
+    ix=pd.concat([v.close for v in L.values()],axis=1).ffill(limit=60).dropna().index;c0=np.log(USDX[0]);O=C=c0;H=B=0.
+    for k,w in USDX[1].items():
+        d=L.pop(k);c=d.close.reindex(ix).ffill();o,h,l=[d[x].reindex(ix).fillna(c) for x in('open','high','low')];O=O+w*np.log(o);C=C+w*np.log(c)
+        u,v=np.log(h/np.maximum(o,c)).clip(lower=0),np.log(np.minimum(o,c)/l).clip(lower=0);H=H+abs(w)*(u if w>0 else v);B=B+abs(w)*(v if w>0 else u)
+    o,c=np.exp(O),np.exp(C);return pd.DataFrame(dict(open=o,high=np.maximum(o,c)*np.exp(.33*H),low=np.minimum(o,c)*np.exp(-.33*B),close=c,volume=0.))
 def dollar():
     """bougies d'une minute recomposees avec les six devises ; haut et bas estimes par la minute"""
     with cf.ThreadPoolExecutor(3) as e:L=dict(zip(USDX[1],e.map(lambda n:oanda(f'{n}_{n}')[['close']]['2004-12-31':],USDX[1])))
     P=pd.concat({k:v.close for k,v in L.items()},axis=1).ffill(limit=60).dropna();x=USDX[0]*np.exp(sum(w*np.log(P[k]) for k,w in USDX[1].items()))
     return pd.DataFrame(dict(open=x,high=x,low=x,close=x,volume=0.))
-def binance(s,t0,t1=None):
-    """bougies de 5 minutes, par blocs de 1000"""
-    a=int(pd.Timestamp(t0).timestamp()*1000);b=int((pd.Timestamp(t1) if t1 else pd.Timestamp.utcnow()).timestamp()*1000);pas=300000*1000
+def binance(s,t0,t1=None,m=5):
+    """bougies de m minutes, par blocs de 1000"""
+    a=int(pd.Timestamp(t0).timestamp()*1000);b=int((pd.Timestamp(t1) if t1 else pd.Timestamp.utcnow()).timestamp()*1000);pas=60000*m*1000
     def f(t):
         for k in range(4):
-            try:return json.loads(tele(f'https://data-api.binance.vision/api/v3/klines?symbol={s}&interval=5m&startTime={t}&limit=1000&endTime={min(b,t+pas-1)}',30))
+            try:return json.loads(tele(f'https://data-api.binance.vision/api/v3/klines?symbol={s}&interval={m}m&startTime={t}&limit=1000&endTime={min(b,t+pas-1)}',30))
             except Exception as e:err=e;time.sleep(2+3*k)
         raise err
     with cf.ThreadPoolExecutor(6) as e:R=[r for l in e.map(f,range(a,b,pas)) for r in l]
@@ -50,13 +58,20 @@ def bitstamp():
 def ouvert(d,crypto):
     if crypto:return d
     z=d.index.tz_localize('UTC').tz_convert('America/New_York').tz_localize(None)+pd.Timedelta(hours=7);return d[z.dayofweek<5]
-def archive(k,c):
-    if k=='usdx':d=agrege(dollar())
-    elif k=='btcusd':d=agrege(bitstamp())
-    elif k=='ethusd':d=binance('ETHUSDT',c['debut'])
-    else:d=agrege(oanda(c['arch']))
+MIN={}
+def net(d,c):
     d=d[(d.close>0)&(d.low>0)];x=d.close;m=((x/x.shift()-1).abs()>.02)&((x.shift(-1)/x-1).abs()>.02)&((x.shift(-1)/x.shift()-1).abs()<.004);d=d[~m]
     hi,lo=d[['open','close']].max(axis=1),d[['open','close']].min(axis=1);b=.10 if c['genre']=='crypto' else .015;d=d.copy();d['high']=np.minimum(d.high,hi*(1+b));d['low']=np.maximum(d.low,lo*(1-b));return ouvert(d,c['genre']=='crypto')
+def archive(k,c):
+    """bougies de 5 minutes ; celles d'une minute restent dans MIN pour le grand test"""
+    if k=='usdx':m=dollar();MIN[k]=lambda:dollar1()
+    elif k=='btcusd':m=bitstamp();MIN[k]=lambda:m
+    elif k=='ethusd':MIN[k]=lambda:binance('ETHUSDT',c['debut'],m=1);return net(binance('ETHUSDT',c['debut']),c)
+    else:m=oanda(c['arch']);MIN[k]=lambda:m
+    return net(agrege(m),c)
+def minutes(k,c):
+    if k not in MIN:raise SystemExit('Archives a la minute indisponibles : on garde les resultats precedents')
+    m=net(MIN.pop(k)(),c);return va.courtes(m[m.index>=pd.Timestamp(c['debut'])-pd.Timedelta('10D')])
 def donnees(k,c,cache,neuf):
     p,q=f'{cache}/{k}.pkl',f'{cache}/{k}-y5.pkl';base=None
     if not neuf and os.path.exists(p):base=pd.read_pickle(p)
@@ -80,6 +95,7 @@ def donnees(k,c,cache,neuf):
 def bougies(m5,D,c):
     cr=c['genre']=='crypto';ny=m5.index.tz_localize('UTC').tz_convert('America/New_York').tz_localize(None);z=m5.copy();z.index=ny+pd.Timedelta(hours=7);z=z[~z.index.duplicated()].sort_index();O={}
     for n,k in va.TF[:-1]:
+        if k<5:continue
         d=z if k==5 else z.resample(f'{k}min').agg(va.AG).dropna()
         if k==1440:
             fin=z.index[-1].hour==23 and z.index[-1].minute>=(50 if c['genre']!='indice' else 0) or c['genre']=='indice' and z.index[-1].hour>=23
@@ -169,7 +185,7 @@ def main(k,cache='cache_var',mode='jour'):
         h=m5[OHLC][m5.index[-1]-pd.Timedelta('400D'):].resample('1h').agg(dict(open='first',high='max',low='min',close='last')).dropna();h=h[1:-1];json.dump([[int(t.value//10**6) if h.index.unit=='ns' else int(t.timestamp()*1000)]+[round(float(x),3) for x in r] for t,r in zip(h.index,h.values)],open(S+'/h1.json','w'),separators=(',',':'))
     regle(c);jour(k,c,O,S);print('journalier',round(time.time()-t0),flush=True)
     if mode=='tout':
-        b=f'{cache}/bars.pkl';V=S+'/v';os.makedirs(V);pd.to_pickle(O,b);va.grand(O,b,V,t0);os.replace(V+'/index.json',S+'/index.json')   # dossier a part : heures et mois existent aussi en journalier
+        b=f'{cache}/bars.pkl';V=S+'/v';os.makedirs(V);O.update(minutes(k,c));print('minute',{n:(len(O[n]),str(O[n].index[0]),str(O[n].index[-1])) for n in('M1','M3')},round(time.time()-t0),flush=True);pd.to_pickle(O,b);va.grand(O,b,V,t0);os.replace(V+'/index.json',S+'/index.json')   # dossier a part : heures et mois existent aussi en journalier
         for f in list(va.FAM):
             with open(f'{V}/{f}.json','rb') as i,gzip.GzipFile(f'{V}/{f}.json.gz','wb',9,mtime=0) as o:shutil.copyfileobj(i,o)
             os.remove(f'{V}/{f}.json')

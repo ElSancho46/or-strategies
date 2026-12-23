@@ -38,10 +38,10 @@ def propre(d):
 AG=dict(open='first',high='max',low='min',close='last',volume='sum')
 def donnees(cache):
     Y=dict([g0.fetch(('M5','GC=F','5m','60d')),g0.fetch(('H1','GC=F','1h','730d')),g0.fetch(('D','GC=F','1d',None))])
-    p=cache+'/m5.pkl';q=cache+'/yahoo5.pkl';base=None
+    p=cache+'/m5.pkl';q=cache+'/yahoo5.pkl';base=None;minute=None
     try:
         with cf.ThreadPoolExecutor(2) as e:d=pd.concat(list(e.map(archive,ARCH))).sort_index()
-        d=propre(horaires(d[~d.index.duplicated()],Y['H1'].close));base=d.resample('5min').agg(AG).dropna();base.to_pickle(p)
+        d=propre(horaires(d[~d.index.duplicated()],Y['H1'].close));minute=d;base=d.resample('5min').agg(AG).dropna();base.to_pickle(p)
     except (SystemExit,Exception) as e:
         print('archives :',e)
         if not os.path.exists(p):raise SystemExit('Pas d\'historique')
@@ -57,12 +57,17 @@ def donnees(cache):
     if r.returncode==0:
         L=pd.read_csv(io.StringIO(r.stdout),index_col=0,parse_dates=True).usd_mid;L.index=L.index-pd.Timedelta(days=1);L=L[L.index.dayofweek<5].astype(float);assert len(L)>5000;L.to_pickle(q)
     else:L=pd.read_pickle(q)
-    return base,Y['D'],L
-TF=[('M5',5),('M15',15),('M30',30),('H1',60),('H4',240),('D1',1440),('DL',1441)]
+    return base,Y['D'],L,minute
+TF=[('M1',1),('M3',3),('M5',5),('M15',15),('M30',30),('H1',60),('H4',240),('D1',1440),('DL',1441)]
 CLOTURE=('prixma','croisma','triplema','macd','donchian','bollcass','bollreb','squeeze','rsireb','rsitend','mom','trix','hull','kama','suite','divergence','mois','combo')
+def courtes(m):
+    """bougies de 1 et 3 minutes, sur la meme horloge que les autres (New York + 7 h) ; elles s'arretent a la fin des archives a la minute"""
+    z=m[AG.keys()].copy();z.index=m.index.tz_localize('UTC').tz_convert('America/New_York').tz_localize(None)+pd.Timedelta(hours=7);z=z[~z.index.duplicated()].sort_index().astype(float)
+    return dict(M1=z,M3=z.resample('3min').agg(AG).dropna())
 def bougies(m5,D,L):
     ny=m5.index.tz_localize('UTC').tz_convert('America/New_York').tz_localize(None);z=m5.copy();z.index=ny+pd.Timedelta(hours=7);z=z[~z.index.duplicated()].sort_index();O={}
     for n,k in TF[:-1]:
+        if k<5:continue
         d=z if k==5 else z.resample(f'{k}min').agg(AG).dropna()
         if k==1440:
             d=d[d.index.dayofweek<5];o=D[START_D:][:d.index[0]-pd.Timedelta(days=1)];o=D[D.index<d.index[0]].copy();r=d.open.iloc[0]/o.close.iloc[-1];o[['open','high','low','close']]*=r;o['high']=o[['open','high','close']].max(axis=1);o['low']=o[['open','low','close']].min(axis=1);d=pd.concat([o,d]);d=d if z.index[-1].hour==23 and z.index[-1].minute>=50 else d[:-1]
@@ -337,7 +342,7 @@ class Bk:
     def m(s,f,*a):
         k=(f.__name__,)+tuple(id(x) if isinstance(x,np.ndarray) else x for x in a)
         if k not in s.C:
-            if len(s.C)>60:s.C.clear()
+            if len(s.C)>max(6,min(60,1e8//len(s.c))):s.C.clear()
             s.C[k]=f(*a)
         return s.C[k]
     def ma(s,t,n):return s.m(ema if t=='EMA' else sma,s.c,n)
@@ -468,7 +473,7 @@ def _(B,k,n,s):
 @fam('obv','OBV, volume cumulé',['obv','cmf','mfi'],['Longueur'],[(n,) for n in(10,20,30,50,100,200)],'Le volume est ajouté les bougies de hausse et retiré les bougies de baisse, puis comparé à sa moyenne.')
 def _(B,n):
     o=np.cumsum(np.sign(np.diff(B.c,prepend=B.c[0]))*B.v);return sg(o,ema(o,n))
-INTRA=('M5','M15','M30','H1')
+INTRA=('M1','M3','M5','M15','M30','H1')
 @fam('vwap','VWAP de la journée',['i_vwap','vwap20'],['Écart (écarts-types)','Mode'],P((0.,.5,1.,1.5,2.,2.5,3.),('rebond','tendance')),'Prix moyen de la journée pondéré par l’activité. En rebond on parie sur le retour, en tendance on suit l’écart.',INTRA)
 def _(B,k,s):
     w,d=B.m(vwap,B.day,B.h,B.l,B.c,B.v);z=B.mn>=60;u,l=z&(B.c>w+k*d),z&(B.c<w-k*d)
@@ -513,11 +518,11 @@ TIME=('heures','joursem','mois','orb','asie')
 B_=None
 def init(path):
     global B_
-    B_={n:Bk(d,k) for (n,k) in TF for d in [pd.read_pickle(path)[n]]}
+    O=pd.read_pickle(path);B_={n:Bk(O.pop(n),k) for (n,k) in TF}
 def cadre(B,n):
     s0=int(np.searchsorted(B.ix.values,np.datetime64(START_D if n=='D1' else START_L if n=='DL' else START)));s0=max(s0,250 if n in('D1','DL') else 0);d0=B.day[s0];dt=pd.DatetimeIndex(B.dates[d0:]);yr=(dt.year-dt.year[0]).values.astype(np.int64);return s0,d0,yr,int(yr[-1])+1,int(np.searchsorted(dt.values,np.datetime64(SPLIT))),int(dt.year[0]),len(dt)
 def lot(a):
-    n,f,i0,i1,roll=a;B=B_[n];F=FAM[f];s0,d0,yr,ny,k0,y0,nd=cadre(B,n);out=[];day=np.maximum(B.day-d0,0)
+    n,f,i0,i1,roll=a;B=B_[n];[x.C.clear() for m,x in B_.items() if m!=n and len(x.c)>5e5];F=FAM[f];s0,d0,yr,ny,k0,y0,nd=cadre(B,n);out=[];day=np.maximum(B.day-d0,0)
     for j in range(i0,i1):
         if n=='DL' and f=='combo' and any(x and x not in COMBO_L for x in F['grille'][j]):continue
         s=np.asarray(F['fn'](B,*F['grille'][j]),np.int8)
@@ -544,8 +549,8 @@ def taches(roll=0):
         for n,k in TF:
             if F['tfs'] and n not in F['tfs'] and not(f=='mois' and n=='DL'):continue
             if n=='DL' and f not in CLOTURE:continue
-            if roll and n in('M5','M15'):continue
-            st={'M5':6,'M15':18}.get(n,60)
+            if roll and n in('M1','M3','M5','M15'):continue
+            st={'M1':2,'M3':4,'M5':6,'M15':18}.get(n,60)
             for i in range(0,len(F['grille']),st):T.append((n,f,i,min(i+st,len(F['grille'])),roll))
     return T
 def r_(x,k):return None if not np.isfinite(x) else round(float(x),k)
@@ -595,7 +600,9 @@ def grand(O,p,S,t0):
     json.dump(dict(calcul=pd.Timestamp.utcnow().strftime('%Y-%m-%dT%H:%MZ'),total=len(V),base=int((V.s>0).sum()),bat=int((V.s>V.h).sum()),batdeux=int((V.mn>0).sum()),positifs=int((V.cap>1).sum()),brutpos=int((V.g>0).sum()),seuil=r_(seuil,2),hasard=r_(np.median(luck),2),dessus=int((V.s>seuil).sum()),split=SPLIT,ref=ref,familles=fams,unites=ts,epreuve=ep,top=rows(top),appris=rows(app),reguliers=rows(reg),dir=[x for _,x in DIR],sorties=EXI),open(S+'/index.json','w'),separators=(',',':'),default=float)
     assert len(V)>50000 and V.s.notna().all();print('OK',len(V),'seuil',seuil,'max',V.s.max(),round(time.time()-t0),flush=True);return V
 def main(cache='cache_var'):
-    t0=time.time();os.makedirs(cache,exist_ok=True);os.makedirs('out/var',exist_ok=True);m5,D,L=donnees(cache);O=bougies(m5,D,L);p=cache+'/bars.pkl';pd.to_pickle(O,p);print('donnees',{k:(len(v),str(v.index[0])[:10],str(v.index[-1])) for k,v in O.items()},round(time.time()-t0),flush=True)
+    t0=time.time();os.makedirs(cache,exist_ok=True);os.makedirs('out/var',exist_ok=True);m5,D,L,mi=donnees(cache);O=bougies(m5,D,L)
+    if mi is None:raise SystemExit('Archives a la minute indisponibles : on garde les resultats precedents')
+    O.update(courtes(mi));del mi;p=cache+'/bars.pkl';pd.to_pickle(O,p);print('donnees',{k:(len(v),str(v.index[0])[:10],str(v.index[-1])) for k,v in O.items()},round(time.time()-t0),flush=True)
     grand(O,p,'out/var',t0)
     m=B_['M5'];H1=O['H1'];un=lambda d:d.set_axis((d.index-pd.Timedelta(hours=7)).tz_localize('America/New_York',ambiguous='NaT',nonexistent='NaT').tz_convert('UTC').tz_localize(None)).loc[lambda x:x.index.notna()]
     IL,IC=longs(un(O['M5']),un(H1),None)
