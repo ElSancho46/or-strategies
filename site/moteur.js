@@ -14,9 +14,9 @@ const etat=(n,ba,bx,sa,sx)=>{const o=new Int8Array(n);let p=0;for(let i=0;i<n;i+
 const tenir=(n,b,s,k)=>{const o=new Int8Array(n);let p=0,r=0;for(let i=0;i<n;i++){if(r>0&&--r===0)p=0;if(b(i)){p=1;r=k}else if(s(i)){p=-1;r=k}o[i]=p}return o};
 const sg=(a,b)=>{const o=new Int8Array(a.length);for(let i=0;i<o.length;i++){const d=a[i]-b[i];o[i]=d>0?1:d<0?-1:0}return o};
 const nz=(x,v=0)=>map(x.length,i=>Number.isNaN(x[i])?v:x[i]);
-const J=864e5,H1=36e5;
+const J=864e5,H1=36e5,AC=typeof ACTIF==='undefined'?null:ACTIF,FR=AC?AC.frais:[1e-4,5e-4],CR=!!(AC&&AC.crypto);
 function barres(B,k){const n=B.length,b={n,k,B};for(const q of['o','h','l','c','v'])b[q]=map(n,i=>B[i][q]);b.z=map(n,i=>B[i].z);
- b.tr=map(n,i=>{const p=i?b.c[i-1]:b.c[0];return Math.max(b.h[i]-b.l[i],Math.abs(b.h[i]-p),Math.abs(b.l[i]-p))});b.a=rma(b.tr,14);b.day=map(n,i=>Math.floor(b.z[i]/J));b.mn=map(n,i=>Math.floor((b.z[i]%J)/6e4));b.t200=sma(b.c,200);b.trend=sg(b.c,b.t200);b.cost=map(n,i=>{const f=b.mn[i]+k;return f>=1425||f<=90?5e-4:1e-4});return b}
+ b.tr=map(n,i=>{const p=i?b.c[i-1]:b.c[0];return Math.max(b.h[i]-b.l[i],Math.abs(b.h[i]-p),Math.abs(b.l[i]-p))});b.a=rma(b.tr,14);b.day=map(n,i=>Math.floor(b.z[i]/J));b.mn=map(n,i=>Math.floor((b.z[i]%J)/6e4));b.t200=sma(b.c,200);b.trend=sg(b.c,b.t200);b.cost=map(n,i=>{const f=b.mn[i]+k;return f>=1425||f<=90?FR[1]:FR[0]});return b}
 const ma=(b,t,n)=>t==='EMA'?ema(b.c,n):sma(b.c,n);
 const C=['#D4AF37','#5B9BFF','#C58AF9','#8A8F9C'],UP='#4CC38A',DN='#F0716A';
 const bandes=(b,n,k,t)=>{const m=t==='b'?sma(b.c,n):ema(b.c,n),s=t==='b'?std(b.c,n):rma(b.tr,n);return[m,map(b.n,i=>m[i]+k*s[i]),map(b.n,i=>m[i]-k*s[i])]};
@@ -85,7 +85,7 @@ orb:(b,m,r,d,s)=>orb(b,OUV[m],r,Math.min(d,1435-OUV[m]-r),s==='cassure'?1:-1),
 asie:(b,f,d,s)=>orb(b,0,parseInt(f)*60+60,d,s==='cassure'?1:-1),
 heures:(b,x,y)=>{const a=(parseInt(x)+1)%24,z=(parseInt(y)+1)%24;return{s:Int8Array.from(b.mn,m=>{const h=Math.floor((m+b.k)/60)%24;return(a<z?h>=a&&h<z:h>=a||h<z)?1:0})}},
 joursem:(b,j,t)=>{const w=['lundi','mardi','mercredi','jeudi','vendredi'].indexOf(j),q={'journée entière':[0,24],'1 h à 9 h':[2,10],'9 h à 14 h':[10,15],'14 h à 18 h':[15,19],'18 h à 23 h':[19,24]}[t];return{s:Int8Array.from(b.z,(z,i)=>{const e=z+b.k*6e4,d=(Math.floor(e/J)+3)%7,h=Math.floor((e%J)/H1);return d===w&&h>=q[0]&&h<q[1]?1:0})}},
-mois:(b,x,y)=>{const a=MOIS.indexOf(x)+1,z=MOIS.indexOf(y)+1;return{s:Int8Array.from(b.z,(_,i)=>{let e;if(i<b.n-1)e=b.z[i+1];else{e=b.z[i]+J;while([5,6].includes((Math.floor(e/J)+3)%7))e+=J}const m=new Date(e).getUTCMonth()+1;return(a<=z?m>=a&&m<=z:m>=a||m<=z)?1:0})}}
+mois:(b,x,y)=>{const a=MOIS.indexOf(x)+1,z=MOIS.indexOf(y)+1;return{s:Int8Array.from(b.z,(_,i)=>{let e;if(i<b.n-1)e=b.z[i+1];else{e=b.z[i]+J;while(!CR&&[5,6].includes((Math.floor(e/J)+3)%7))e+=J}const m=new Date(e).getUTCMonth()+1;return(a<=z?m>=a&&m<=z:m>=a||m<=z)?1:0})}}
 };
 /* regles : [[famille,...reglages],...] ; toutes doivent donner le meme sens */
 const calcule=(b,regles)=>{const R=regles.map(([f,...p])=>F[f](b,...p));let s=R[0].s;for(let k=1;k<R.length;k++)s=s.map((x,i)=>x===R[k].s[i]?x:0);return{s,R}};
