@@ -49,3 +49,10 @@ td.vn{min-width:230px}td.vn .m{display:block;font-size:13px}
 .tick{order:3;margin-left:auto;flex:none;color:var(--ink);text-decoration:none;font-size:14.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.tick i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:7px}.tick i.on{background:var(--up)}.tick i.ko{background:var(--dn)}
 @media(max-width:700px){.top{position:sticky}.tick{position:absolute;right:16px;top:12px}}
 .tick small{color:var(--mut);margin-left:6px;font-size:12.5px}@media(max-width:700px){.tick small{display:none}}
+
+.act span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.act select{min-height:40px;border-color:var(--gold);font-weight:600;font-size:15px;max-width:230px}
+.top{gap:20px}.top nav{flex:0 1 auto}
+.mk{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.mk a{text-decoration:none;color:var(--ink);padding:12px 14px}.mk a:hover,.mk a.on{border-color:var(--gold)}.mk .c b{font-size:19px}.mk .c small.up{color:var(--up)}.mk .c small.dn{color:var(--dn)}.mk b{font-size:19px!important}
+@media(max-width:1320px){.top{flex-wrap:wrap;gap:0 18px}.top nav{order:9;flex:1 0 100%}.logo{padding:10px 0}}
+@media(max-width:700px){.top{display:flex;padding-top:8px}.top .logo{display:none}.act select{max-width:190px;min-height:44px}.tick{position:static;margin-left:auto}.mk{grid-template-columns:repeat(2,1fr)}}
+.k .c{min-width:0}@media(max-width:700px){.k .c b{white-space:normal;overflow-wrap:anywhere}}
