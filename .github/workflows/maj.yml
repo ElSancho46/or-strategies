@@ -1,7 +1,7 @@
 name: Mise à jour et publication
 on:
   schedule:
-    - cron: '23 * * * 1-5'
+    - cron: '8,23,38,53 * * * 1-5'
     - cron: '23 0 * * 6'
   push:
     branches: [main]

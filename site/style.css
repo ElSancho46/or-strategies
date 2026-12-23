@@ -46,3 +46,6 @@ td.vn{min-width:230px}td.vn .m{display:block;font-size:13px}
 @media(max-width:700px){.dire div{flex-direction:column}.px{text-align:left}.dire button{justify-content:center}}
 .gx table{width:auto;font-size:inherit}.gx td,.gx td:first-child{padding:0;border:0;min-width:0;white-space:normal;text-align:left}
 @media(max-width:700px){.ex{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px}.ex button{flex:none;white-space:nowrap}}
+.tick{order:3;margin-left:auto;flex:none;color:var(--ink);text-decoration:none;font-size:14.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.tick i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:7px}.tick i.on{background:var(--up)}.tick i.ko{background:var(--dn)}
+@media(max-width:700px){.top{position:sticky}.tick{position:absolute;right:16px;top:12px}}
+.tick small{color:var(--mut);margin-left:6px;font-size:12.5px}@media(max-width:700px){.tick small{display:none}}
