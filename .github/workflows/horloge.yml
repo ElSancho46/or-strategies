@@ -1,0 +1,41 @@
+name: Horloge
+# Les horaires programmes de GitHub sautent souvent : cette horloge lance elle-meme les mises a jour,
+# puis se relance toute seule. Une seule tourne a la fois ; le cron ne sert qu'a la redemarrer en cas d'arret.
+on:
+  schedule:
+    - cron: '11 */3 * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: horloge
+jobs:
+  horloge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Lancer les mises à jour à l'heure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          lance() { for i in 1 2 3; do gh workflow run "$@" --ref main && return 0; sleep 20; done; echo "::warning::echec du lancement de $1"; }
+          fin=$(( $(date +%s) + 19800 ))
+          while [ "$(date +%s)" -lt "$fin" ]; do
+            q=$(( $(date +%s) / 900 )); j=$(date -u +%u)
+            # tous les quarts d'heure en semaine, toutes les heures le week-end
+            if [ "$j" -le 5 ] || [ $(( q % 4 )) -eq 0 ]; then lance maj.yml; fi
+            # toutes les 4 heures : tests des autres actifs, et grand test de l'or le mercredi et le samedi
+            if [ $(( q % 16 )) -eq 6 ]; then
+              lance actifs.yml -f mode=auto
+              case "$j" in 3|6) lance variantes.yml -f mode=auto;; esac
+            fi
+            sleep $(( 900 - $(date +%s) % 900 + 5 ))
+          done
+      - name: Se relancer
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: for i in 1 2 3 4 5; do gh workflow run horloge.yml --ref main && exit 0; sleep 30; done; exit 1

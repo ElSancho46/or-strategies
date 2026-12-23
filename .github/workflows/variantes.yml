@@ -7,6 +7,10 @@ on:
     - cron: '34 10 * * 3,6'
     - cron: '49 17 * * 3,6'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: auto = seulement si les resultats ont plus de 20 heures
+        default: tout
 permissions:
   contents: write
 concurrency:
@@ -20,10 +24,11 @@ jobs:
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
         run: |
           d=$(curl -sf "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/donnees/index.json?t=$(date +%s)" | jq -r .calcul || echo 2000-01-01)
           age=$(( ($(date +%s) - $(date -d "$d" +%s)) / 3600 ))
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$age" -lt 20 ]; then echo go=0; else echo go=1; fi | tee -a "$GITHUB_OUTPUT"
+          if { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$MODE" = auto ]; } && [ "$age" -lt 20 ]; then echo go=0; else echo go=1; fi | tee -a "$GITHUB_OUTPUT"
   calcul:
     needs: verif
     if: needs.verif.outputs.go == '1'

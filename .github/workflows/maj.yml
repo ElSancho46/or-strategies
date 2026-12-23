@@ -36,8 +36,8 @@ jobs:
           cp ../donnees/*.json site/data/var/
           cp -r ../donnees/a/. site/data/a/ || echo "Pas encore d'autres actifs"
       - name: Garder le robot actif (une sauvegarde par semaine)
-        if: github.event.schedule == '23 0 * * 6'
         run: |
+          [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 561600 ] || exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site/data
