@@ -1,0 +1,93 @@
+name: Tests des autres actifs
+on:
+  schedule:
+    # plusieurs creneaux : GitHub en saute parfois ; le grand test passe le week-end
+    - cron: '27 1,5,9,13,17,22 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: jour (tests journaliers) ou tout (avec le grand test des variantes)
+        default: jour
+      actifs:
+        description: liste separee par des virgules, vide = tous
+        default: ''
+permissions:
+  contents: write
+concurrency:
+  group: actifs
+jobs:
+  verif:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.v.outputs.go }}
+      mode: ${{ steps.v.outputs.mode }}
+      liste: ${{ steps.v.outputs.liste }}
+    steps:
+      - id: v
+        env:
+          MODE: ${{ inputs.mode }}
+          LISTE: ${{ inputs.actifs }}
+        run: |
+          python3 - <<'P' | tee -a "$GITHUB_OUTPUT"
+          import json,os,time,urllib.request,calendar
+          T="eurusd gbpusd usdjpy usdchf usdcad nzdusd audnzd audchf usdx nas100 sp500 btcusd ethusd".split()
+          def age(a,f,c):
+              try:
+                  d=json.load(urllib.request.urlopen(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/donnees/a/{a}/{f}?t={int(time.time())}",timeout=30))
+                  v=(d['rows'][0] if 'rows' in d else d)[c][:16];return (time.time()-calendar.timegm(time.strptime(v,'%Y-%m-%dT%H:%M')))/3600
+              except Exception:return 1e9
+          m,l=os.environ['MODE'],[x for x in os.environ['LISTE'].split(',') if x in T] or T;go=1
+          if os.environ['GITHUB_EVENT_NAME']=='schedule':
+              g={a:age(a,'index.json','calcul') for a in T};v=[a for a in T if g[a]>(72 if time.gmtime().tm_wday>=5 else 216)]
+              if v:m,l=('tout',v)
+              else:m,l=('jour',[a for a in T if age(a,'or.json','computed')>3])
+              go=int(bool(l))
+          if m not in('jour','tout'):m='jour'
+          print(f"go={go}\nmode={m}\nliste={json.dumps(l)}")
+          P
+  calcul:
+    needs: verif
+    if: needs.verif.outputs.go == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        actif: ${{ fromJSON(needs.verif.outputs.liste) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - id: sem
+        run: echo "s=$(date -u +%G%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            cache_actif
+            !cache_actif/bars.pkl
+          key: actif-${{ matrix.actif }}-${{ steps.sem.outputs.s }}
+          restore-keys: actif-${{ matrix.actif }}-
+      - run: python actifs.py ${{ matrix.actif }} cache_actif ${{ needs.verif.outputs.mode }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a-${{ matrix.actif }}
+          path: out/a
+          retention-days: 2
+  publier:
+    needs: [verif, calcul]
+    if: ${{ !cancelled() && needs.verif.outputs.go == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: a-*
+          path: recu
+          merge-multiple: true
+      - run: ls recu && outils/publier.sh recu a
+        env:
+          TOKEN: ${{ github.token }}

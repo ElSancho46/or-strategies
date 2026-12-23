@@ -8,7 +8,7 @@ import numpy as np,pandas as pd,sys,os,io,json,zipfile,subprocess,time,concurren
 warnings.filterwarnings('ignore')
 from numba import njit
 import gold as g0
-COST=1e-4;COST_NY=5e-4;START='2008-01-01';START_D='2001-09-01';SPLIT='2019-01-01';START_L='1992-07-01'
+COST=1e-4;COST_NY=5e-4;START='2008-01-01';START_D='2001-09-01';SPLIT='2019-01-01';START_L='1992-07-01';PPY=252.
 ARCH=['2004-2009','2010-2014','2015-2019','2020-2025']
 # ================= donnees
 def archive(y):
@@ -312,14 +312,15 @@ def simule(o,h,l,c,a,s,dr,flt,tr,stop,tgt,cost,day,nd,s0):
     rn[cur]=eq/en-1;rb[cur]=eb/eb0-1
     return rn,rb,nt,w,gw,gl,exb/(N-s0)
 @J
-def bilan(r,yr,ny,k0):
+def bilan_(r,yr,ny,k0,ppy):
     n=len(r);m=0.;q=0.;e=1.;pk=1.;dd=0.;Y=np.ones(ny);m1=q1=m2=q2=0.
     for i in range(n):
         x=r[i];m+=x;q+=x*x;e*=1+x;Y[yr[i]]*=1+x;pk=max(pk,e);dd=min(dd,e/pk-1)
         if i<k0:m1+=x;q1+=x*x
         else:m2+=x;q2+=x*x
-    def_=lambda a,b,k:(a/k)/np.sqrt(max(b/k-(a/k)**2,1e-14))*np.sqrt(252.)
+    def_=lambda a,b,k:(a/k)/np.sqrt(max(b/k-(a/k)**2,1e-14))*np.sqrt(ppy)
     return def_(m,q,n),def_(m1,q1,k0),def_(m2,q2,n-k0),e,dd,Y-1
+def bilan(r,yr,ny,k0):return bilan_(r,yr,ny,k0,PPY)
 # ================= familles : (cle, nom, pages liees, reglages, texte) ; signal(B,*reglages) -> -1/0/1
 def frais(mn,k):
     f=mn+k;return np.where((f>=1425)|(f<=90),COST_NY,COST)
@@ -552,8 +553,8 @@ def longs(B5,H1,now):
         O.append(dict(id=k,tf=o['tf'],start=str(dt[0].date()),end=str(dt[-1].date()),net=r_(q[3]-1,4),gross=r_(b[3]-1,4),gold=r_(hq[3]-1,4),sharpe=r_(q[0],3),sh1=r_(q[1],3),sh2=r_(q[2],3),shg=r_(b[0],3),goldsh=r_(hq[0],3),maxdd=r_(q[4],4),nb=int(nt),win=r_(w/max(nt,1),4),avgw=r_(gw/max(w,1),5),avgl=r_(-gl/max(nt-w,1),5),pf=r_(gw/gl,3),y0=int(dt.year[0]),years=[r_(x,4) for x in q[5]],gyears=[r_(x,4) for x in hq[5]]))
         e=pd.DataFrame(dict(s=1e4*np.cumprod(1+rn),g=1e4*np.cumprod(1+hr)),index=dt).resample('ME').last();C+=[dict(id=k,date=str(i.date()),s=round(x.s,1),g=round(x.g)) for i,x in e.iterrows()]
     return O,C
-def main(cache='cache_var'):
-    t0=time.time();os.makedirs(cache,exist_ok=True);os.makedirs('out/var',exist_ok=True);m5,D,L=donnees(cache);O=bougies(m5,D,L);p=cache+'/bars.pkl';pd.to_pickle(O,p);print('donnees',{k:(len(v),str(v.index[0])[:10],str(v.index[-1])) for k,v in O.items()},round(time.time()-t0),flush=True)
+def grand(O,p,S,t0):
+    """toutes les variantes d'un actif ; O : bougies, p : leur copie sur disque, S : dossier de sortie"""
     import multiprocessing as mp
     init(p);[lot((n,'prixma',0,1,0)) for n,_ in TF]   # compile une fois
     T=taches();res={}
@@ -571,9 +572,9 @@ def main(cache='cache_var'):
         R=res.get(f,[]);R.sort(key=lambda x:-x[5]);rows=[]
         for x in R:
             n,j,di,fl,ei,s,a,b,g,cap,dd,nt,w,pf,ex=x[:15];z=ref[n];rows.append([n,j,di,fl,ei,r_(s,3),r_(a,3),r_(b,3),r_(g,2),round(1e4*cap),round(100*dd),nt,round(100*w),r_(min(pf,99),2),round(100*ex)]+[round(1000*y) for y in x[15:]]);allv.append((f,len(rows)-1,s,a,b,g,cap,n,nt))
-        json.dump(dict(id=f,rows=rows),open(f'out/var/{f}.json','w'),separators=(',',':'))
-        S=np.array([x[5] for x in R]);H=np.array([ref[x[0]]['sharpe'] for x in R]);G=np.array([x[8] for x in R]);cp=np.array([x[9] for x in R])
-        fams.append(dict(id=f,nom=F['nom'],liens=F['liens'],noms=F['noms'],texte=F['texte'],grille=F['grille'],n=len(R),pos=r_((cp>1).mean(),3),bat=int((S>H).sum()),med=r_(np.median(S),2),medb=r_(np.median(G),2),best=rows[0][:15],tf={n:[int(sum(x[0]==n for x in R)),r_(np.median([x[5] for x in R if x[0]==n]),2)] for n,_ in TF if any(x[0]==n for x in R)}))
+        json.dump(dict(id=f,rows=rows),open(f'{S}/{f}.json','w'),separators=(',',':'))
+        SS=np.array([x[5] for x in R]);H=np.array([ref[x[0]]['sharpe'] for x in R]);G=np.array([x[8] for x in R]);cp=np.array([x[9] for x in R])
+        fams.append(dict(id=f,nom=F['nom'],liens=F['liens'],noms=F['noms'],texte=F['texte'],grille=F['grille'],n=len(R),pos=r_((cp>1).mean(),3),bat=int((SS>H).sum()),med=r_(np.median(SS),2),medb=r_(np.median(G),2),best=rows[0][:15],tf={n:[int(sum(x[0]==n for x in R)),r_(np.median([x[5] for x in R if x[0]==n]),2)] for n,_ in TF if any(x[0]==n for x in R)}))
     V=pd.DataFrame(allv,columns=['f','i','s','a','b','g','cap','tf','nt']);V['h']=V.tf.map(lambda n:ref[n]['sharpe']);V['h1']=V.tf.map(lambda n:ref[n]['sh1']);V['h2']=V.tf.map(lambda n:ref[n]['sh2'])
     ts=[];
     for n,_ in TF:
@@ -585,10 +586,13 @@ def main(cache='cache_var'):
     # une seule variante par famille et unite de temps pour eviter les quasi-doublons
     pick=lambda q:[[r.f,int(r.i)] for r in q.itertuples()]
     top=pick(V.sort_values('s',ascending=False).drop_duplicates(['f','tf']).head(25));app=pick(V.sort_values('a',ascending=False).drop_duplicates(['f','tf']).head(25));V['mn']=np.minimum(V.a-V.h1,V.b-V.h2);reg=pick(V.sort_values('mn',ascending=False).drop_duplicates(['f','tf']).head(25))
-    rows=lambda L:[[f]+json.load(open(f'out/var/{f}.json'))['rows'][i] for f,i in L]
+    rows=lambda L:[[f]+json.load(open(f'{S}/{f}.json'))['rows'][i] for f,i in L]
+    json.dump(dict(calcul=pd.Timestamp.utcnow().strftime('%Y-%m-%dT%H:%MZ'),total=len(V),base=int((V.s>0).sum()),bat=int((V.s>V.h).sum()),batdeux=int((V.mn>0).sum()),positifs=int((V.cap>1).sum()),brutpos=int((V.g>0).sum()),seuil=r_(seuil,2),hasard=r_(np.median(luck),2),dessus=int((V.s>seuil).sum()),split=SPLIT,ref=ref,familles=fams,unites=ts,epreuve=ep,top=rows(top),appris=rows(app),reguliers=rows(reg),dir=[x for _,x in DIR],sorties=EXI),open(S+'/index.json','w'),separators=(',',':'),default=float)
+    assert len(V)>50000 and V.s.notna().all();print('OK',len(V),'seuil',seuil,'max',V.s.max(),round(time.time()-t0),flush=True);return V
+def main(cache='cache_var'):
+    t0=time.time();os.makedirs(cache,exist_ok=True);os.makedirs('out/var',exist_ok=True);m5,D,L=donnees(cache);O=bougies(m5,D,L);p=cache+'/bars.pkl';pd.to_pickle(O,p);print('donnees',{k:(len(v),str(v.index[0])[:10],str(v.index[-1])) for k,v in O.items()},round(time.time()-t0),flush=True)
+    grand(O,p,'out/var',t0)
     m=B_['M5'];H1=O['H1'];un=lambda d:d.set_axis((d.index-pd.Timedelta(hours=7)).tz_localize('America/New_York',ambiguous='NaT',nonexistent='NaT').tz_convert('UTC').tz_localize(None)).loc[lambda x:x.index.notna()]
     IL,IC=longs(un(O['M5']),un(H1),None)
     json.dump(IL,open('out/var/intralong.json','w'),separators=(',',':'));json.dump(IC,open('out/var/courbeslong.json','w'),separators=(',',':'))
-    json.dump(dict(calcul=pd.Timestamp.utcnow().strftime('%Y-%m-%dT%H:%MZ'),total=len(V),base=int((V.s>0).sum()),bat=int((V.s>V.h).sum()),batdeux=int((V.mn>0).sum()),positifs=int((V.cap>1).sum()),brutpos=int((V.g>0).sum()),seuil=r_(seuil,2),hasard=r_(np.median(luck),2),dessus=int((V.s>seuil).sum()),split=SPLIT,ref=ref,familles=fams,unites=ts,epreuve=ep,top=rows(top),appris=rows(app),reguliers=rows(reg),dir=[x for _,x in DIR],sorties=EXI),open('out/var/index.json','w'),separators=(',',':'),default=float)
-    assert len(V)>50000 and V.s.notna().all();print('OK',len(V),'seuil',seuil,'max',V.s.max(),round(time.time()-t0),flush=True);return V
 if __name__=='__main__':main(*sys.argv[1:2])

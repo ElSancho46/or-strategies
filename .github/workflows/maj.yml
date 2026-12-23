@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   workflow_run:
-    workflows: ['Grand test des variantes']
+    workflows: ['Grand test des variantes', 'Tests des autres actifs']
     types: [completed]
   workflow_dispatch:
 permissions:
@@ -28,13 +28,19 @@ jobs:
         run: python gold.py && cp out/*.json site/data/ && rm -f site/data/bougies.json
       - name: Reprendre les résultats du grand test des variantes
         run: |
-          git fetch -q --depth 1 origin donnees && mkdir -p site/data/var && git archive FETCH_HEAD | tar -x -C site/data/var || echo "Pas encore de variantes"
+          # les lignes detaillees des autres actifs (a/*/v) sont lues directement dans la branche donnees
+          mkdir -p site/data/var site/data/a
+          git clone -q --depth 1 --branch donnees --filter=blob:none --no-checkout "https://github.com/${GITHUB_REPOSITORY}" ../donnees
+          git -C ../donnees sparse-checkout set --no-cone '/*' '!/a/*/v/'
+          git -C ../donnees checkout -q donnees
+          cp ../donnees/*.json site/data/var/
+          cp -r ../donnees/a/. site/data/a/ || echo "Pas encore d'autres actifs"
       - name: Garder le robot actif (une sauvegarde par semaine)
         if: github.event.schedule == '23 0 * * 6'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data ':!site/data/var'
+          git add site/data
           git diff --cached --quiet || (git commit -m "Sauvegarde hebdomadaire des données" && git push)
       - name: Publier le site (branche gh-pages)
         env:

@@ -21,7 +21,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          d=$(gh api "repos/${GITHUB_REPOSITORY}/commits/donnees" --jq .commit.committer.date || echo 2000-01-01)
+          d=$(curl -sf "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/donnees/index.json?t=$(date +%s)" | jq -r .calcul || echo 2000-01-01)
           age=$(( ($(date +%s) - $(date -d "$d" +%s)) / 3600 ))
           if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$age" -lt 20 ]; then echo go=0; else echo go=1; fi | tee -a "$GITHUB_OUTPUT"
   calcul:
@@ -51,10 +51,4 @@ jobs:
       - name: Enregistrer les résultats (branche donnees)
         env:
           TOKEN: ${{ github.token }}
-        run: |
-          cd out/var
-          git init -qb donnees
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "Résultats des variantes"
-          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" donnees
+        run: outils/publier.sh out/var .
