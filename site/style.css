@@ -55,3 +55,4 @@ td.vn{min-width:230px}td.vn .m{display:block;font-size:13px}
 .mk{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.mk a{text-decoration:none;color:var(--ink);padding:12px 14px}.mk a:hover,.mk a.on{border-color:var(--gold)}.mk .c b{font-size:19px}.mk .c small.up{color:var(--up)}.mk .c small.dn{color:var(--dn)}.mk b{font-size:19px!important}
 @media(max-width:1320px){.top{flex-wrap:wrap;gap:0 18px}.top nav{order:9;flex:1 0 100%}.logo{padding:10px 0}}
 @media(max-width:700px){.top{display:flex;padding-top:8px}.top .logo{display:none}.act select{max-width:190px;min-height:44px}.tick{position:static;margin-left:auto}.mk{grid-template-columns:repeat(2,1fr)}}
+.k .c{min-width:0}@media(max-width:700px){.k .c b{white-space:normal;overflow-wrap:anywhere}}
